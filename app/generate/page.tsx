@@ -1,15 +1,14 @@
 "use client"
 
 import type React from "react"
-import { useEffect, useState } from "react"
-import { supabase } from "@/lib/supabase"
+import { useState } from "react"
+import { apiJson } from "@/lib/api"
 import { useRouter } from "next/navigation"
 import { Navigation } from "@/components/nav"
 
 export default function GeneratePage() {
   const router = useRouter()
 
-  const [userId, setUserId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -20,15 +19,6 @@ export default function GeneratePage() {
     level: "intermediate",
   })
 
-  // 1️⃣ Get logged-in user
-  useEffect(() => {
-    const loadUser = async () => {
-      const { data } = await supabase.auth.getUser()
-      if (data.user) setUserId(data.user.id)
-    }
-    loadUser()
-  }, [])
-
   const handleInputChange = (
     e: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -38,37 +28,25 @@ export default function GeneratePage() {
     setFormData((prev) => ({ ...prev, [name]: value }))
   }
 
-  // 2️⃣ Call backend to generate roadmap
+  // 1️⃣ Call backend to generate roadmap (the user comes from the auth token)
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!userId) return
 
     setIsLoading(true)
     setError(null)
 
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/generate_roadmap`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            user_id: userId,
-            goal: formData.goal,
-            duration_weeks: Number(formData.duration),
-            daily_hours: Number(formData.hours),
-            level: formData.level,
-          }),
-        }
-      )
+      await apiJson("/generate_roadmap", {
+        method: "POST",
+        body: JSON.stringify({
+          goal: formData.goal,
+          duration_weeks: Number(formData.duration),
+          daily_hours: Number(formData.hours),
+          level: formData.level,
+        }),
+      })
 
-      if (!res.ok) {
-        throw new Error("Failed to generate roadmap")
-      }
-
-      await res.json()
-
-      // 3️⃣ Redirect to dashboard after success
+      // 2️⃣ Redirect to dashboard after success
       router.push("/dashboard")
     } catch (err) {
       console.error(err)
