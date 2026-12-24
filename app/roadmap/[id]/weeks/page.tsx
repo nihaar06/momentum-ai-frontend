@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Navigation } from "@/components/nav"
+import { apiJson } from "@/lib/api"
 
 type WeekSummary = {
   week_number: number
@@ -23,15 +24,7 @@ export default function RoadmapWeeksPage() {
   useEffect(() => {
     const loadWeeks = async () => {
       try {
-        const res = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/roadmap/${roadmapId}/weeks`
-        )
-
-        if (!res.ok) {
-          throw new Error("Failed to fetch weeks")
-        }
-
-        const data = await res.json()
+        const data = await apiJson<WeekSummary[]>(`/roadmap/${roadmapId}/weeks`)
         setWeeks(Array.isArray(data) ? data : [])
       } catch (err) {
         console.error("Failed to load weeks", err)

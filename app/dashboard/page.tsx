@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
+import { apiFetch, apiJson } from "@/lib/api"
 import { Navigation } from "@/components/nav"
 
 type Roadmap = {
@@ -26,33 +27,25 @@ export default function DashboardPage() {
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
-  const [userId, setUserId] = useState<string | null>(null)
-
-  const API = process.env.NEXT_PUBLIC_API_URL!
 
   useEffect(() => {
     const load = async () => {
-      const { data } = await supabase.auth.getUser()
-      if (!data.user) return
+      try {
+        const roadmapData = await apiJson<Roadmap[]>("/roadmaps")
+        setRoadmaps(roadmapData)
 
-      setUserId(data.user.id)
-
-      const r = await fetch(`${API}/roadmaps?user_id=${data.user.id}`)
-      const roadmapData = await r.json()
-      setRoadmaps(roadmapData || [])
-
-      const allTasks: Task[] = []
-
-      for (const rm of roadmapData) {
-        const res = await fetch(`${API}/roadmap/${rm.roadmap_id}`)
-        const json = await res.json()
-        if (Array.isArray(json.tasks)) {
-          allTasks.push(...json.tasks)
-        }
+        // Fetch every roadmap's tasks in parallel instead of one after another
+        const results = await Promise.all(
+          roadmapData.map((rm) =>
+            apiJson<{ tasks: Task[] }>(`/roadmap/${rm.roadmap_id}`)
+          )
+        )
+        setTasks(results.flatMap((r) => (Array.isArray(r.tasks) ? r.tasks : [])))
+      } catch (err) {
+        console.error("Failed to load dashboard", err)
+      } finally {
+        setLoading(false)
       }
-
-      setTasks(allTasks)
-      setLoading(false)
     }
 
     load()
@@ -71,7 +64,7 @@ export default function DashboardPage() {
     })
 
     let count = 0
-    let cursor = new Date()
+    const cursor = new Date()
 
     while (true) {
       const key = cursor.toISOString().slice(0, 10)
@@ -105,17 +98,19 @@ export default function DashboardPage() {
   }
 
   const deleteRoadmap = async (roadmapId: number) => {
-    if (!userId) return
     const ok = confirm("Delete this roadmap permanently?")
     if (!ok) return
 
-    await fetch(`${API}/roadmap/${roadmapId}?user_id=${userId}`, {
-      method: "DELETE",
-    })
+    const res = await apiFetch(`/roadmap/${roadmapId}`, { method: "DELETE" })
+    if (!res.ok) {
+      alert("Could not delete the roadmap. Please try again.")
+      return
+    }
 
     setRoadmaps((prev) =>
       prev.filter((r) => r.roadmap_id !== roadmapId)
     )
+    setTasks((prev) => prev.filter((t) => t.roadmap_id !== roadmapId))
   }
 
   const logout = async () => {

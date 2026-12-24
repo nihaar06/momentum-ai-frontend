@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useEffect, useState } from "react"
-import { supabase } from "@/lib/supabase"
+import { apiJson, ApiError } from "@/lib/api"
 import { Navigation } from "@/components/nav"
 
 type Roadmap = {
@@ -16,41 +16,35 @@ export default function AssistantPage() {
   const [response, setResponse] = useState("")
   const [isLoading, setIsLoading] = useState(false)
 
-  const [userId, setUserId] = useState<string | null>(null)
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([])
   const [selectedRoadmap, setSelectedRoadmap] = useState<Roadmap | null>(null)
 
   const [week, setWeek] = useState<number | "">("")
   const [day, setDay] = useState<number | "">("")
 
-  // Load user
+  // Load the logged-in user's roadmaps (the backend reads the user from the token)
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) setUserId(data.user.id)
-    })
-  }, [])
-
-  // Load roadmaps
-  useEffect(() => {
-    if (!userId) return
-
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/roadmaps?user_id=${userId}`)
-      .then((r) => r.json())
+    apiJson<Roadmap[]>("/roadmaps")
       .then((data) => {
         setRoadmaps(data)
         if (data.length) setSelectedRoadmap(data[0])
       })
-  }, [userId])
+      .catch((err) => console.error("Failed to load roadmaps", err))
+  }, [])
 
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!question.trim() || !userId || !selectedRoadmap) return
+    if (!question.trim() || !selectedRoadmap) return
 
     setIsLoading(true)
     setResponse("")
 
-    const payload: any = {
-      user_id: userId,
+    const payload: {
+      roadmap_id: number
+      input_data: string
+      week_number?: number
+      day_number?: number
+    } = {
       roadmap_id: selectedRoadmap.roadmap_id,
       input_data: question,
     }
@@ -59,19 +53,17 @@ export default function AssistantPage() {
     if (day) payload.day_number = day
 
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/ask-assistant`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }
-      )
-
-      const json = await res.json()
+      const json = await apiJson<{ response: string }>("/ask-assistant", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
       setResponse(json.response)
-    } catch {
-      setResponse("Something went wrong. Please try again.")
+    } catch (err) {
+      setResponse(
+        err instanceof ApiError && err.status === 404
+          ? "That roadmap no longer exists."
+          : "Something went wrong. Please try again."
+      )
     } finally {
       setIsLoading(false)
     }

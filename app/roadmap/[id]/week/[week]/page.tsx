@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { Navigation } from "@/components/nav"
+import { apiFetch } from "@/lib/api"
 
 type Task = {
   id: string
@@ -18,9 +19,6 @@ type WeekData = {
   days: Record<string, Task[]>
 }
 
-const API =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-
 export default function WeekPage() {
   const { id, week } = useParams<{ id: string; week: string }>()
 
@@ -33,7 +31,7 @@ export default function WeekPage() {
 
     const loadWeek = async () => {
       try {
-        const res = await fetch(`${API}/roadmap/${id}/week/${week}`)
+        const res = await apiFetch(`/roadmap/${id}/week/${week}`)
         if (!res.ok) {
           setApiDown(true)
           return
@@ -80,9 +78,8 @@ export default function WeekPage() {
     })
 
     try {
-      const res = await fetch(`${API}/task/update`, {
+      const res = await apiFetch(`/task/update`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task_id: taskId, completed }),
       })
 
