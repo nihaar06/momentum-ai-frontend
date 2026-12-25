@@ -75,8 +75,8 @@
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -172,4 +172,111 @@
       transform: translateY(0);
     }
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion & shared UI (v2)                                             */
+/* ------------------------------------------------------------------ */
+@layer components {
+  .page-bg {
+    @apply min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-black;
+  }
+
+  /* Cards that react to the pointer */
+  .lift {
+    transition: transform 0.25s ease, border-color 0.25s ease, background-color 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: rgba(96, 165, 250, 0.35);
+    background-color: rgba(24, 24, 27, 0.6);
+    box-shadow: 0 12px 32px -12px rgba(37, 99, 235, 0.25);
+  }
+
+  /* Entrance: add style={{ "--i": n }} to stagger siblings */
+  .fade-up {
+    opacity: 0;
+    animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold text-white
+      bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700
+      active:scale-[0.98] transition-all duration-200
+      disabled:from-zinc-700 disabled:to-zinc-700 disabled:text-zinc-400 disabled:cursor-not-allowed;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium
+      text-zinc-200 bg-zinc-800/70 hover:bg-zinc-700/80 border border-zinc-700/60
+      active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .field {
+    @apply w-full rounded-lg border border-zinc-700/70 bg-zinc-900/70 px-4 py-2.5 text-zinc-100
+      placeholder-zinc-500 transition-colors duration-200
+      focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20;
+  }
+
+  .skeleton {
+    @apply rounded-md bg-zinc-800/60;
+    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to   { background-position: -200% 0; }
+  }
+
+  /* GitHub-style contribution heatmap */
+  .heat-cell {
+    @apply rounded-[3px];
+    width: var(--cell, 11px);
+    height: var(--cell, 11px);
+    outline: 1px solid rgba(255, 255, 255, 0.04);
+    outline-offset: -1px;
+    transition: transform 0.15s ease, outline-color 0.15s ease;
+  }
+  .heat-cell:hover,
+  .heat-cell:focus-visible {
+    transform: scale(1.25);
+    outline-color: rgba(255, 255, 255, 0.5);
+  }
+  .heat-0 { background-color: #1c1c21; }
+  .heat-1 { background-color: #0e4429; }
+  .heat-2 { background-color: #006d32; }
+  .heat-3 { background-color: #26a641; }
+  .heat-4 { background-color: #39d353; }
+
+  .heat-grid .heat-cell {
+    opacity: 0;
+    animation: fadeUp 0.4s ease-out forwards;
+    animation-delay: calc(var(--col, 0) * 8ms);
+  }
+}
+
+/* Thin, dark scrollbars for horizontal scrollers */
+.scroll-x {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.6);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .fade-up, .heat-grid .heat-cell { opacity: 1; }
 }
