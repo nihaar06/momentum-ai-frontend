@@ -92,7 +92,7 @@ export default function LoginPage() {
           </button>
 
           {/* Divider */}
-          <div className="flex items-center gap-3 text-zinc-500 text-xs">
+          <div className="flex items-center gap-3 text-zinc-400 text-xs">
             <div className="flex-1 h-px bg-zinc-800" />
             OR
             <div className="flex-1 h-px bg-zinc-800" />
@@ -167,7 +167,7 @@ export default function LoginPage() {
           )}
         </div>
 
-        <p className="text-center text-zinc-500 text-xs">
+        <p className="text-center text-zinc-400 text-xs">
           Secure authentication powered by Supabase
         </p>
       </div>

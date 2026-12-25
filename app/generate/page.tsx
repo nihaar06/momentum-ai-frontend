@@ -154,7 +154,7 @@ export default function GeneratePage() {
                 }`}
               >
                 <span className="block text-sm font-medium">{l.label}</span>
-                <span className="hidden sm:block text-xs text-zinc-500 mt-0.5">{l.hint}</span>
+                <span className="hidden sm:block text-xs text-zinc-400 mt-0.5">{l.hint}</span>
               </button>
             ))}
           </div>

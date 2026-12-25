@@ -11,9 +11,9 @@ import { PageHeader, PageShell, ProgressBar } from "@/components/page-shell"
 function StatCard({ label, value, hint, i }: { label: string; value: string; hint?: string; i: number }) {
   return (
     <div className="glass-card lift fade-up p-5" style={{ ["--i" as string]: i }}>
-      <p className="text-xs uppercase tracking-wide text-zinc-500">{label}</p>
+      <p className="text-xs uppercase tracking-wide text-zinc-400">{label}</p>
       <p className="text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-zinc-500 mt-1">{hint}</p>}
+      {hint && <p className="text-xs text-zinc-400 mt-1">{hint}</p>}
     </div>
   )
 }
@@ -56,23 +56,21 @@ export default function DashboardPage() {
     return list.length ? Math.round((list.filter((t) => t.completed).length / list.length) * 100) : 0
   }
 
-  // Optimistic: update immediately, roll back if the API refuses.
+  // Optimistic: update immediately. If the API refuses, revert only this task,
+  // so other ticks saved in the meantime are kept.
   const toggleTask = async (task: Task) => {
     const completedNow = !task.completed
-    const patch = (t: Task): Task =>
-      t.id === task.id
-        ? { ...t, completed: completedNow, completed_at: completedNow ? new Date().toISOString() : null }
-        : t
-    const previous = tasks
-    setTasks((curr) => curr.map(patch))
+    const setOne = (fields: Partial<Task>) =>
+      setTasks((curr) => curr.map((t) => (t.id === task.id ? { ...t, ...fields } : t)))
+    setOne({ completed: completedNow, completed_at: completedNow ? new Date().toISOString() : null })
     try {
       const res = await apiFetch("/task/update", {
         method: "POST",
         body: JSON.stringify({ task_id: task.id, completed: completedNow }),
       })
-      if (!res.ok) setTasks(previous)
+      if (!res.ok) throw new Error(String(res.status))
     } catch {
-      setTasks(previous)
+      setOne({ completed: task.completed, completed_at: task.completed_at })
     }
   }
 
@@ -133,7 +131,7 @@ export default function DashboardPage() {
             <div className="glass-card p-8 text-center fade-up">
               <p className="text-4xl mb-3">🧭</p>
               <p className="text-zinc-300 font-medium">No roadmaps yet</p>
-              <p className="text-zinc-500 text-sm mt-1 mb-5">Tell Momentum what you want to learn and get a day-by-day plan.</p>
+              <p className="text-zinc-400 text-sm mt-1 mb-5">Tell Momentum what you want to learn and get a day-by-day plan.</p>
               <Link href="/generate" className="btn-primary">Create your first roadmap</Link>
             </div>
           ) : (
@@ -150,12 +148,12 @@ export default function DashboardPage() {
                       <h3 className="text-base font-semibold text-white group-hover:text-blue-400 transition-colors pr-14 line-clamp-2">
                         {r.description}
                       </h3>
-                      <p className="text-sm text-zinc-500 mt-1 capitalize">
+                      <p className="text-sm text-zinc-400 mt-1 capitalize">
                         {r.duration_weeks} weeks · {r.level}
                       </p>
                       <div className="mt-4">
                         <ProgressBar value={progress} />
-                        <p className="text-xs text-zinc-500 mt-2">{progress}% completed</p>
+                        <p className="text-xs text-zinc-400 mt-2">{progress}% completed</p>
                       </div>
                     </Link>
                     <div className="flex items-center gap-4 mt-4 pt-3 border-t border-zinc-800/60 text-xs">
@@ -164,7 +162,7 @@ export default function DashboardPage() {
                       </Link>
                       <button
                         onClick={() => deleteRoadmap(r.roadmap_id)}
-                        className="ml-auto text-zinc-500 hover:text-red-400 transition-colors sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                        className="ml-auto text-zinc-400 hover:text-red-400 transition-colors sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                       >
                         Delete
                       </button>
@@ -199,10 +197,10 @@ export default function DashboardPage() {
                     className="accent-blue-500 mt-1 w-4 h-4 shrink-0"
                   />
                   <span className="min-w-0">
-                    <span className={`block text-sm transition-colors ${t.completed ? "line-through text-zinc-500" : "text-zinc-200"}`}>
+                    <span className={`block text-sm transition-colors ${t.completed ? "line-through text-zinc-400" : "text-zinc-200"}`}>
                       {t.task_text}
                     </span>
-                    <span className="block text-xs text-zinc-500 truncate">
+                    <span className="block text-xs text-zinc-400 truncate">
                       W{t.week_number} · D{t.day_number} · {titleOf(t.roadmap_id)}
                     </span>
                   </span>

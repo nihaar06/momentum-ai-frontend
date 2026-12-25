@@ -6,6 +6,7 @@ import Link from "next/link"
 import { apiJson, ApiError } from "@/lib/api"
 import type { Roadmap } from "@/lib/types"
 import { PageShell } from "@/components/page-shell"
+import { Markdown } from "@/components/markdown"
 
 type Source = {
   n: number
@@ -14,7 +15,8 @@ type Source = {
   week_number: number | null
   day_number: number | null
   page: number | null
-  similarity: number
+  similarity: number | null // null for the current day's tasks
+  in_focus?: boolean
   cited: boolean
 }
 
@@ -60,23 +62,23 @@ function AssistantMessage({ result }: { result: AssistantResult }) {
       {focus && (
         <span className="inline-block text-xs px-2 py-0.5 rounded bg-blue-600/20 text-blue-300">{focus}</span>
       )}
-      <p className="text-zinc-200 whitespace-pre-wrap leading-relaxed">{result.response}</p>
+      <Markdown text={result.response} />
       {cited.length > 0 && (
         <div className="border-t border-zinc-800 pt-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-2">Sources</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400 mb-2">Sources</p>
           <ul className="space-y-1.5">
             {cited.map((s) => (
               <li key={s.n} className="text-sm text-zinc-400">
                 <span className="text-blue-400 font-mono mr-2">[{s.n}]</span>
                 <span className="text-zinc-300">{s.title}</span>
-                <span className="text-zinc-500"> · {sourceSnippet(s.content)}</span>
+                <span className="text-zinc-400"> · {sourceSnippet(s.content)}</span>
               </li>
             ))}
           </ul>
         </div>
       )}
       {result.retrieval === "unavailable" && (
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-zinc-400">
           Search over your roadmap was unavailable, so this answer uses only your current tasks.
         </p>
       )}
@@ -106,6 +108,7 @@ export default function AssistantPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     apiJson<Roadmap[]>("/roadmaps")
@@ -117,10 +120,21 @@ export default function AssistantPage() {
       .finally(() => setLoadingRoadmaps(false))
   }, [])
 
-  // Keep the newest message in view
+  // Keep the newest message in view (the sentinel's scroll margin keeps it
+  // clear of the sticky message box)
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    if (messages.length || isLoading) bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [messages, isLoading])
+
+  // Grow the message box with its content, up to ~6 lines
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = "auto"
+    const max = 160
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden"
+  }, [question])
 
   const ask = async (text: string) => {
     const q = text.trim()
@@ -237,7 +251,7 @@ export default function AssistantPage() {
             <Thinking />
           </div>
         )}
-        <div ref={bottom} />
+        <div ref={bottom} className="scroll-mb-36" />
       </div>
 
       {/* Composer */}
@@ -249,14 +263,16 @@ export default function AssistantPage() {
         className="sticky bottom-4 glass-card p-2 sm:p-3 flex items-end gap-2 shadow-2xl shadow-black/40"
       >
         <textarea
+          ref={box}
           rows={1}
           maxLength={2000}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={onKeyDown}
           disabled={!roadmapId}
-          placeholder={roadmapId ? "Ask about your roadmap… (Enter to send, Shift+Enter for a new line)" : "Create a roadmap first"}
-          className="flex-1 resize-none bg-transparent px-3 py-2.5 text-zinc-100 placeholder-zinc-500 focus:outline-none max-h-40"
+          placeholder={roadmapId ? "Ask about your roadmap…" : "Create a roadmap first"}
+          aria-label="Your question"
+          className="flex-1 min-w-0 resize-none overflow-hidden bg-transparent px-3 py-2.5 text-zinc-100 placeholder-zinc-400 focus:outline-none [scrollbar-width:thin] [scrollbar-color:#3f3f46_transparent]"
         />
         <button
           type="submit"
@@ -267,6 +283,9 @@ export default function AssistantPage() {
           {isLoading ? "…" : "Send"}
         </button>
       </form>
+      <p className="hidden sm:block text-center text-xs text-zinc-400 mt-2">
+        Enter to send · Shift+Enter for a new line
+      </p>
     </PageShell>
   )
 }

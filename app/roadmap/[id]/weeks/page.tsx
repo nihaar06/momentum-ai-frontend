@@ -39,13 +39,22 @@ export default function RoadmapWeeksPage() {
 
   return (
     <PageShell width="max-w-5xl">
-      <Link href="/dashboard" className="fade-up inline-block text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-4">
+      <Link href="/dashboard" className="fade-up inline-block text-sm text-zinc-400 hover:text-zinc-300 transition-colors mb-4">
         ← Dashboard
       </Link>
 
       <PageHeader
         title={roadmap?.description ?? "Roadmap progress"}
-        subtitle={roadmap ? <span className="capitalize">{roadmap.duration_weeks} weeks · {roadmap.level} · {roadmap.daily_hours} h/day</span> : "Track your weekly momentum"}
+        subtitle={
+          roadmap ? (
+            <>
+              {roadmap.duration_weeks} week{roadmap.duration_weeks === 1 ? "" : "s"} ·{" "}
+              <span className="capitalize">{roadmap.level}</span> · {roadmap.daily_hours} h/day
+            </>
+          ) : (
+            "Track your weekly momentum"
+          )
+        }
         action={
           <Link href={`/roadmap/${roadmapId}/materials`} className="btn-ghost w-full sm:w-auto">
             📚 Learning materials
@@ -67,7 +76,7 @@ export default function RoadmapWeeksPage() {
                   <span className="text-2xl font-bold text-white tabular-nums">{overall}%</span>
                 </div>
                 <ProgressBar value={overall} className="h-3" />
-                <p className="text-xs text-zinc-500 mt-2">{done} of {total} tasks completed</p>
+                <p className="text-xs text-zinc-400 mt-2">{done} of {total} tasks completed</p>
               </>
             )}
           </div>
@@ -101,7 +110,7 @@ export default function RoadmapWeeksPage() {
                     <p className="text-sm text-zinc-400 line-clamp-2 min-h-[2.5rem]">🎯 {w.weekly_goal}</p>
                     <div className="mt-4">
                       <ProgressBar value={w.progress} />
-                      <div className="flex justify-between mt-2 text-xs text-zinc-500">
+                      <div className="flex justify-between mt-2 text-xs text-zinc-400">
                         <span>{w.completed_tasks} / {w.total_tasks} tasks</span>
                         <span className="tabular-nums">{w.progress}%</span>
                       </div>
