@@ -32,7 +32,9 @@ async function accessToken(): Promise<string> {
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set("Authorization", `Bearer ${await accessToken()}`)
-  if (init.body && !headers.has("Content-Type")) {
+  // JSON bodies are strings. FormData (file uploads) must keep the browser's
+  // own multipart Content-Type, which carries the boundary.
+  if (typeof init.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
 
