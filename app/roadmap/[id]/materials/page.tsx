@@ -24,7 +24,7 @@ const ICONS: Record<Material["source_type"], string> = { pdf: "📕", md: "📝"
 
 function StatusBadge({ m }: { m: Material }) {
   if (m.status === "ready")
-    return <span className="text-xs px-2 py-0.5 rounded bg-green-600/20 text-green-400">Ready · {m.chunk_count} sections</span>
+    return <span className="text-xs px-2 py-0.5 rounded bg-green-600/20 text-green-400">Ready · {m.chunk_count} section{m.chunk_count === 1 ? "" : "s"}</span>
   if (m.status === "failed")
     return <span className="text-xs px-2 py-0.5 rounded bg-red-600/20 text-red-400">Failed</span>
   return (
@@ -38,7 +38,7 @@ export default function MaterialsPage() {
   const { id: roadmapId } = useParams<{ id: string }>()
   const [materials, setMaterials] = useState<Material[]>([])
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<"file" | "link" | null>(null)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [url, setUrl] = useState("")
@@ -66,8 +66,8 @@ export default function MaterialsPage() {
     return () => clearInterval(timer)
   }, [processing, load])
 
-  const submit = async (request: () => Promise<Response>) => {
-    setBusy(true)
+  const submit = async (kind: "file" | "link", request: () => Promise<Response>) => {
+    setBusy(kind)
     setError(null)
     try {
       const res = await request()
@@ -82,7 +82,7 @@ export default function MaterialsPage() {
       setError("Upload failed. Please try again.")
       return false
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -98,19 +98,19 @@ export default function MaterialsPage() {
     }
     const form = new FormData()
     form.append("file", file)
-    await submit(() => apiFetch(`/roadmap/${roadmapId}/documents`, { method: "POST", body: form }))
+    await submit("file", () => apiFetch(`/roadmap/${roadmapId}/documents`, { method: "POST", body: form }))
   }
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setDragging(false)
-    if (!busy) uploadFile(e.dataTransfer.files?.[0])
+    if (busy === null) uploadFile(e.dataTransfer.files?.[0])
   }
 
   const addUrl = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!url.trim()) return
-    const ok = await submit(() =>
+    const ok = await submit("link", () =>
       apiFetch(`/roadmap/${roadmapId}/documents/url`, { method: "POST", body: JSON.stringify({ url: url.trim() }) })
     )
     if (ok) setUrl("")
@@ -125,7 +125,7 @@ export default function MaterialsPage() {
 
   return (
     <PageShell width="max-w-4xl">
-      <Link href={`/roadmap/${roadmapId}/weeks`} className="fade-up inline-block text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-4">
+      <Link href={`/roadmap/${roadmapId}/weeks`} className="fade-up inline-block text-sm text-zinc-400 hover:text-zinc-300 transition-colors mb-4">
         ← Back to roadmap
       </Link>
 
@@ -145,18 +145,18 @@ export default function MaterialsPage() {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          disabled={busy}
+          disabled={busy !== null}
           className={`w-full rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200 ${
             dragging
               ? "border-blue-500 bg-blue-600/10 scale-[1.01]"
               : "border-zinc-700 hover:border-zinc-500 hover:bg-zinc-800/30"
           } disabled:opacity-60`}
         >
-          <div className="text-3xl mb-2">{busy ? "⏳" : "📤"}</div>
+          <div className="text-3xl mb-2">{busy === "file" ? "⏳" : "📤"}</div>
           <p className="text-zinc-200 font-medium">
-            {busy ? "Uploading…" : dragging ? "Drop to upload" : "Drag a file here, or click to choose"}
+            {busy === "file" ? "Uploading…" : dragging ? "Drop to upload" : "Drag a file here, or click to choose"}
           </p>
-          <p className="text-xs text-zinc-500 mt-1">PDF, Markdown or text · up to {MAX_MB} MB</p>
+          <p className="text-xs text-zinc-400 mt-1">PDF, Markdown or text · up to {MAX_MB} MB</p>
         </button>
         <input
           ref={fileInput}
@@ -169,7 +169,7 @@ export default function MaterialsPage() {
           className="hidden"
         />
 
-        <div className="flex items-center gap-3 text-zinc-500 text-xs">
+        <div className="flex items-center gap-3 text-zinc-400 text-xs">
           <div className="flex-1 h-px bg-zinc-800" /> OR ADD A LINK <div className="flex-1 h-px bg-zinc-800" />
         </div>
 
@@ -181,8 +181,8 @@ export default function MaterialsPage() {
             placeholder="https://… (article, documentation page or PDF link)"
             className="field flex-1"
           />
-          <button type="submit" disabled={busy || !url.trim()} className="btn-ghost">
-            Add link
+          <button type="submit" disabled={busy !== null || !url.trim()} className="btn-ghost">
+            {busy === "link" ? "Adding…" : "Add link"}
           </button>
         </form>
 
@@ -212,11 +212,11 @@ export default function MaterialsPage() {
                   <StatusBadge m={m} />
                 </div>
                 {m.source_url && m.source_url !== m.title && (
-                  <p className="text-xs text-zinc-500 truncate">{m.source_url}</p>
+                  <p className="text-xs text-zinc-400 truncate">{m.source_url}</p>
                 )}
                 {m.status === "failed" && m.error && <p className="text-sm text-red-400 mt-1">{m.error}</p>}
               </div>
-              <button onClick={() => remove(m)} className="text-xs text-zinc-500 hover:text-red-400 transition-colors">
+              <button onClick={() => remove(m)} className="text-xs text-zinc-400 hover:text-red-400 transition-colors">
                 Remove
               </button>
             </li>

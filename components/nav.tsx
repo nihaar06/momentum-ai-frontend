@@ -43,7 +43,7 @@ export function Navigation() {
               {l.label}
             </Link>
           ))}
-          <button onClick={logout} className="text-sm text-zinc-500 hover:text-red-400 transition-colors">
+          <button onClick={logout} className="text-sm text-zinc-400 hover:text-red-400 transition-colors">
             Logout
           </button>
         </div>

@@ -58,14 +58,19 @@ export default function WeekPage() {
       .finally(() => setLoading(false))
   }, [id, week])
 
-  // Optimistic toggle with rollback
+  const setCompleted = (taskId: string, completed: boolean) =>
+    setData((curr) => {
+      if (!curr) return curr
+      const days = Object.fromEntries(
+        Object.entries(curr.days).map(([d, tasks]) => [d, tasks.map((t) => (t.id === taskId ? { ...t, completed } : t))])
+      )
+      return { ...curr, days, progress: recompute(days) }
+    })
+
+  // Optimistic toggle. On failure only this task is reverted, so other ticks
+  // made in the meantime are kept.
   const toggleTask = async (taskId: string, completed: boolean) => {
-    if (!data) return
-    const prev = data
-    const days = Object.fromEntries(
-      Object.entries(data.days).map(([d, tasks]) => [d, tasks.map((t) => (t.id === taskId ? { ...t, completed } : t))])
-    )
-    setData({ ...data, days, progress: recompute(days) })
+    setCompleted(taskId, completed)
     setSaveError(false)
     try {
       const res = await apiFetch(`/task/update`, {
@@ -74,7 +79,7 @@ export default function WeekPage() {
       })
       if (!res.ok) throw new Error(String(res.status))
     } catch {
-      setData(prev)
+      setCompleted(taskId, !completed)
       setSaveError(true)
     }
   }
@@ -86,7 +91,7 @@ export default function WeekPage() {
 
   return (
     <PageShell width="max-w-4xl">
-      <Link href={`/roadmap/${id}/weeks`} className="fade-up inline-block text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-4">
+      <Link href={`/roadmap/${id}/weeks`} className="fade-up inline-block text-sm text-zinc-400 hover:text-zinc-300 transition-colors mb-4">
         ← All weeks
       </Link>
 
@@ -100,18 +105,21 @@ export default function WeekPage() {
       ) : (
         <>
           <div className="fade-up mb-6">
-            <p className="text-sm text-zinc-500 truncate">{roadmap?.description}</p>
+            <p className="text-sm text-zinc-400 truncate">{roadmap?.description}</p>
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">Week {data.week_number}</h1>
             {weeklyGoal && <p className="text-zinc-400 mt-2">🎯 {weeklyGoal}</p>}
           </div>
 
-          <div className="glass-card fade-up p-5 mb-6 sticky top-20 z-10" style={{ ["--i" as string]: 1 }}>
-            <div className="flex items-baseline justify-between mb-2">
-              <span className="text-sm text-zinc-400">{completedCount} / {all.length} tasks completed</span>
-              <span className="text-lg font-bold text-white tabular-nums">{data.progress}%</span>
+          {/* Sticks right under the nav; the backdrop hides tasks scrolling behind it */}
+          <div className="sticky top-16 z-10 -mx-4 px-4 sm:-mx-6 sm:px-6 pt-3 pb-3 mb-3 bg-zinc-950/85 backdrop-blur-md">
+            <div className="glass-card fade-up p-5" style={{ ["--i" as string]: 1 }}>
+              <div className="flex items-baseline justify-between mb-2">
+                <span className="text-sm text-zinc-400">{completedCount} / {all.length} tasks completed</span>
+                <span className="text-lg font-bold text-white tabular-nums">{data.progress}%</span>
+              </div>
+              <ProgressBar value={data.progress} />
+              {saveError && <p className="text-xs text-red-400 mt-2">Couldn’t save that change. Please try again.</p>}
             </div>
-            <ProgressBar value={data.progress} />
-            {saveError && <p className="text-xs text-red-400 mt-2">Couldn’t save that change. Please try again.</p>}
           </div>
 
           <div className="space-y-4">
@@ -138,7 +146,7 @@ export default function WeekPage() {
                             className="accent-blue-500 mt-1 w-4 h-4 shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className={`transition-colors duration-300 ${t.completed ? "line-through text-zinc-500" : "text-zinc-200"}`}>
+                            <p className={`transition-colors duration-300 ${t.completed ? "line-through text-zinc-400" : "text-zinc-200"}`}>
                               {t.task_text}
                             </p>
                             {(t.category || t.effort) && (
