@@ -1,247 +1,217 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { supabase } from "@/lib/supabase"
 import { apiFetch, apiJson } from "@/lib/api"
-import { Navigation } from "@/components/nav"
+import type { Roadmap, Task } from "@/lib/types"
+import { countByDay, currentDayTasks, currentStreak, longestStreak } from "@/lib/activity"
+import { ActivityHeatmap } from "@/components/activity-heatmap"
+import { PageHeader, PageShell, ProgressBar } from "@/components/page-shell"
 
-type Roadmap = {
-  roadmap_id: number
-  description: string
-  duration_weeks: number
-  level: string
-}
-
-type Task = {
-  id: string
-  roadmap_id: number
-  task_text: string
-  completed: boolean
-  completed_at?: string
-  week_number: number
-  day_number: number
+function StatCard({ label, value, hint, i }: { label: string; value: string; hint?: string; i: number }) {
+  return (
+    <div className="glass-card lift fade-up p-5" style={{ ["--i" as string]: i }}>
+      <p className="text-xs uppercase tracking-wide text-zinc-500">{label}</p>
+      <p className="text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">{value}</p>
+      {hint && <p className="text-xs text-zinc-500 mt-1">{hint}</p>}
+    </div>
+  )
 }
 
 export default function DashboardPage() {
   const [roadmaps, setRoadmaps] = useState<Roadmap[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const load = async () => {
       try {
         const roadmapData = await apiJson<Roadmap[]>("/roadmaps")
         setRoadmaps(roadmapData)
-
-        // Fetch every roadmap's tasks in parallel instead of one after another
+        // Every roadmap's tasks in parallel
         const results = await Promise.all(
-          roadmapData.map((rm) =>
-            apiJson<{ tasks: Task[] }>(`/roadmap/${rm.roadmap_id}`)
-          )
+          roadmapData.map((rm) => apiJson<{ tasks: Task[] }>(`/roadmap/${rm.roadmap_id}`))
         )
         setTasks(results.flatMap((r) => (Array.isArray(r.tasks) ? r.tasks : [])))
       } catch (err) {
         console.error("Failed to load dashboard", err)
+        setError("Could not load your dashboard. Please refresh the page.")
       } finally {
         setLoading(false)
       }
     }
-
     load()
   }, [])
 
-  const completedTasks = tasks.filter((t) => t.completed).length
+  const counts = useMemo(() => countByDay(tasks), [tasks])
+  const streak = useMemo(() => currentStreak(counts), [counts])
+  const best = useMemo(() => longestStreak(counts), [counts])
+  const completed = tasks.filter((t) => t.completed).length
+  const focus = useMemo(() => currentDayTasks(tasks), [tasks])
+  const titleOf = (id: number) => roadmaps.find((r) => r.roadmap_id === id)?.description ?? ""
 
-  // ✅ CORRECT, SINGLE STREAK LOGIC
-  const streak = (() => {
-    const days = new Set<string>()
+  const progressOf = (roadmapId: number) => {
+    const list = tasks.filter((t) => t.roadmap_id === roadmapId)
+    return list.length ? Math.round((list.filter((t) => t.completed).length / list.length) * 100) : 0
+  }
 
-    tasks.forEach((t) => {
-      if (t.completed && t.completed_at) {
-        days.add(t.completed_at.slice(0, 10))
-      }
-    })
-
-    let count = 0
-    const cursor = new Date()
-
-    while (true) {
-      const key = cursor.toISOString().slice(0, 10)
-      if (days.has(key)) {
-        count++
-        cursor.setDate(cursor.getDate() - 1)
-      } else break
+  // Optimistic: update immediately, roll back if the API refuses.
+  const toggleTask = async (task: Task) => {
+    const completedNow = !task.completed
+    const patch = (t: Task): Task =>
+      t.id === task.id
+        ? { ...t, completed: completedNow, completed_at: completedNow ? new Date().toISOString() : null }
+        : t
+    const previous = tasks
+    setTasks((curr) => curr.map(patch))
+    try {
+      const res = await apiFetch("/task/update", {
+        method: "POST",
+        body: JSON.stringify({ task_id: task.id, completed: completedNow }),
+      })
+      if (!res.ok) setTasks(previous)
+    } catch {
+      setTasks(previous)
     }
-
-    return count
-  })()
-
-  const todaysTasks = tasks
-    .filter((t) => !t.completed)
-    .sort(
-      (a, b) =>
-        a.week_number - b.week_number ||
-        a.day_number - b.day_number
-    )
-    .slice(0, 5)
-
-  const roadmapProgress = (roadmapId: number) => {
-    const rTasks = tasks.filter(
-      (t) => t.roadmap_id === roadmapId
-    )
-
-    if (!rTasks.length) return 0
-
-    const done = rTasks.filter((t) => t.completed).length
-    return Math.round((done / rTasks.length) * 100)
   }
 
   const deleteRoadmap = async (roadmapId: number) => {
-    const ok = confirm("Delete this roadmap permanently?")
-    if (!ok) return
-
+    if (!confirm("Delete this roadmap permanently? Its tasks and materials are deleted too.")) return
     const res = await apiFetch(`/roadmap/${roadmapId}`, { method: "DELETE" })
     if (!res.ok) {
       alert("Could not delete the roadmap. Please try again.")
       return
     }
-
-    setRoadmaps((prev) =>
-      prev.filter((r) => r.roadmap_id !== roadmapId)
-    )
+    setRoadmaps((prev) => prev.filter((r) => r.roadmap_id !== roadmapId))
     setTasks((prev) => prev.filter((t) => t.roadmap_id !== roadmapId))
   }
 
-  const logout = async () => {
-    await supabase.auth.signOut()
-    window.location.href = "/login"
-  }
-
   return (
-    <div className="min-h-screen bg-black">
-      <Navigation />
+    <PageShell>
+      <PageHeader
+        title="Dashboard"
+        subtitle="Track your momentum and stay consistent"
+        action={
+          <Link href="/generate" className="btn-primary w-full sm:w-auto">
+            + New roadmap
+          </Link>
+        }
+      />
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        <div className="flex justify-between items-center mb-10">
-          <div>
-            <h1 className="text-4xl font-bold text-white">Dashboard</h1>
-            <p className="text-zinc-400">
-              Track your momentum and stay consistent
-            </p>
-          </div>
-          <button
-            onClick={logout}
-            className="text-sm text-zinc-400 hover:text-red-400"
-          >
-            Logout
-          </button>
-        </div>
+      {error && <div className="glass-card p-4 mb-6 text-red-400 fade-up">{error}</div>}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-          <div className="glass-card p-6">
-            <p className="text-sm text-zinc-400">Active Roadmaps</p>
-            <p className="text-3xl font-bold text-white">
-              {roadmaps.length}
-            </p>
-          </div>
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        {loading ? (
+          [0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-[104px]" />)
+        ) : (
+          <>
+            <StatCard i={0} label="Active roadmaps" value={String(roadmaps.length)} />
+            <StatCard i={1} label="Tasks completed" value={String(completed)} hint={`of ${tasks.length} planned`} />
+            <StatCard i={2} label="Current streak" value={`🔥 ${streak}`} hint={streak === 1 ? "day" : "days"} />
+            <StatCard i={3} label="Longest streak" value={String(best)} hint={best === 1 ? "day" : "days"} />
+          </>
+        )}
+      </div>
 
-          <div className="glass-card p-6">
-            <p className="text-sm text-zinc-400">Tasks Completed</p>
-            <p className="text-3xl font-bold text-white">
-              {completedTasks}
-            </p>
-          </div>
+      {/* Heatmap */}
+      <section className="glass-card fade-up p-5 sm:p-6 mb-8" style={{ ["--i" as string]: 4 }}>
+        {loading ? <div className="skeleton h-[150px]" /> : <ActivityHeatmap counts={counts} />}
+      </section>
 
-          <div className="glass-card p-6">
-            <p className="text-sm text-zinc-400">Learning Streak</p>
-            <p className="text-3xl font-bold text-white">
-              🔥 {streak} days
-            </p>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
+        {/* Roadmaps */}
+        <section className="lg:col-span-2">
+          <h2 className="text-xl font-bold text-white mb-4">Your roadmaps</h2>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-bold text-white">
-                Your Roadmaps
-              </h2>
-              <Link
-                href="/generate"
-                className="px-4 py-2 bg-blue-600 text-white rounded"
-              >
-                New Roadmap
-              </Link>
+          {loading ? (
+            <div className="space-y-4">
+              {[0, 1].map((i) => <div key={i} className="skeleton h-32" />)}
             </div>
-
-            {loading ? (
-              <p className="text-zinc-400">Loading…</p>
-            ) : (
-              <div className="space-y-4">
-                {roadmaps.map((r) => {
-                  const progress = roadmapProgress(r.roadmap_id)
-
-                  return (
-                    <div
-                      key={r.roadmap_id}
-                      className="glass-card p-6 relative group"
-                    >
-                      <Link href={`/roadmap/${r.roadmap_id}/weeks`}>
-                        <h3 className="text-lg font-semibold text-white group-hover:text-blue-400">
-                          {r.description}
-                        </h3>
-                        <p className="text-sm text-zinc-400">
-                          {r.duration_weeks} weeks · {r.level}
-                        </p>
-
-                        <div className="mt-4 w-full bg-zinc-800 rounded-full h-2">
-                          <div
-                            className="bg-blue-500 h-full rounded-full"
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
-                        <p className="text-xs text-zinc-500 mt-2">
-                          {progress}% completed
-                        </p>
+          ) : roadmaps.length === 0 ? (
+            <div className="glass-card p-8 text-center fade-up">
+              <p className="text-4xl mb-3">🧭</p>
+              <p className="text-zinc-300 font-medium">No roadmaps yet</p>
+              <p className="text-zinc-500 text-sm mt-1 mb-5">Tell Momentum what you want to learn and get a day-by-day plan.</p>
+              <Link href="/generate" className="btn-primary">Create your first roadmap</Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {roadmaps.map((r, i) => {
+                const progress = progressOf(r.roadmap_id)
+                return (
+                  <div
+                    key={r.roadmap_id}
+                    className="glass-card lift fade-up group relative flex flex-col p-5"
+                    style={{ ["--i" as string]: i + 5 }}
+                  >
+                    <Link href={`/roadmap/${r.roadmap_id}/weeks`} className="flex-1">
+                      <h3 className="text-base font-semibold text-white group-hover:text-blue-400 transition-colors pr-14 line-clamp-2">
+                        {r.description}
+                      </h3>
+                      <p className="text-sm text-zinc-500 mt-1 capitalize">
+                        {r.duration_weeks} weeks · {r.level}
+                      </p>
+                      <div className="mt-4">
+                        <ProgressBar value={progress} />
+                        <p className="text-xs text-zinc-500 mt-2">{progress}% completed</p>
+                      </div>
+                    </Link>
+                    <div className="flex items-center gap-4 mt-4 pt-3 border-t border-zinc-800/60 text-xs">
+                      <Link href={`/roadmap/${r.roadmap_id}/materials`} className="text-zinc-400 hover:text-blue-400 transition-colors">
+                        📚 Materials
                       </Link>
-
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          deleteRoadmap(r.roadmap_id)
-                        }}
-                        className="absolute top-4 right-4 text-xs text-red-400 opacity-0 group-hover:opacity-100"
+                        onClick={() => deleteRoadmap(r.roadmap_id)}
+                        className="ml-auto text-zinc-500 hover:text-red-400 transition-colors sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                       >
                         Delete
                       </button>
                     </div>
-                  )
-                })}
-              </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Today's focus */}
+        <aside>
+          <h2 className="text-xl font-bold text-white mb-4">Today’s focus</h2>
+          <div className="glass-card fade-up p-5 space-y-1" style={{ ["--i" as string]: 6 }}>
+            {loading ? (
+              [0, 1, 2].map((i) => <div key={i} className="skeleton h-10 mb-2" />)
+            ) : focus.length === 0 ? (
+              <p className="text-sm text-zinc-400 py-2">
+                {roadmaps.length ? "All caught up 🎉" : "Create a roadmap to see today’s tasks here."}
+              </p>
+            ) : (
+              focus.map((t) => (
+                <label
+                  key={t.id}
+                  className="flex gap-3 items-start rounded-lg p-2 -mx-2 hover:bg-zinc-800/50 transition-colors cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={t.completed}
+                    onChange={() => toggleTask(t)}
+                    className="accent-blue-500 mt-1 w-4 h-4 shrink-0"
+                  />
+                  <span className="min-w-0">
+                    <span className={`block text-sm transition-colors ${t.completed ? "line-through text-zinc-500" : "text-zinc-200"}`}>
+                      {t.task_text}
+                    </span>
+                    <span className="block text-xs text-zinc-500 truncate">
+                      W{t.week_number} · D{t.day_number} · {titleOf(t.roadmap_id)}
+                    </span>
+                  </span>
+                </label>
+              ))
             )}
           </div>
-
-          <div>
-            <h3 className="text-xl font-bold text-white mb-4">
-              Today’s Tasks
-            </h3>
-            <div className="glass-card p-6 space-y-3">
-              {todaysTasks.length === 0 ? (
-                <p className="text-sm text-zinc-400">
-                  All caught up 🎉
-                </p>
-              ) : (
-                todaysTasks.map((t) => (
-                  <p key={t.id} className="text-sm text-zinc-300">
-                    • {t.task_text}
-                  </p>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        </aside>
       </div>
-    </div>
+    </PageShell>
   )
 }

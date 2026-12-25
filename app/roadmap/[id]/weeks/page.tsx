@@ -3,120 +3,116 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { Navigation } from "@/components/nav"
-import { apiJson } from "@/lib/api"
-
-type WeekSummary = {
-  week_number: number
-  weekly_goal: string
-  total_tasks: number
-  completed_tasks: number
-  progress: number
-}
+import { apiJson, ApiError } from "@/lib/api"
+import type { Roadmap, WeekSummary } from "@/lib/types"
+import { PageHeader, PageShell, ProgressBar } from "@/components/page-shell"
 
 export default function RoadmapWeeksPage() {
-  const params = useParams()
-  const roadmapId = params.id as string
-
+  const { id: roadmapId } = useParams<{ id: string }>()
+  const [roadmap, setRoadmap] = useState<Roadmap | null>(null)
   const [weeks, setWeeks] = useState<WeekSummary[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const loadWeeks = async () => {
+    const load = async () => {
       try {
-        const data = await apiJson<WeekSummary[]>(`/roadmap/${roadmapId}/weeks`)
-        setWeeks(Array.isArray(data) ? data : [])
+        const [weekData, roadmaps] = await Promise.all([
+          apiJson<WeekSummary[]>(`/roadmap/${roadmapId}/weeks`),
+          apiJson<Roadmap[]>("/roadmaps"),
+        ])
+        setWeeks(Array.isArray(weekData) ? weekData : [])
+        setRoadmap(roadmaps.find((r) => String(r.roadmap_id) === roadmapId) ?? null)
       } catch (err) {
-        console.error("Failed to load weeks", err)
+        setError(err instanceof ApiError && err.status === 404 ? "This roadmap doesn't exist." : "Could not load this roadmap.")
       } finally {
         setLoading(false)
       }
     }
-
-    loadWeeks()
+    load()
   }, [roadmapId])
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-black">
-      <Navigation />
+  const total = weeks.reduce((s, w) => s + w.total_tasks, 0)
+  const done = weeks.reduce((s, w) => s + w.completed_tasks, 0)
+  const overall = total ? Math.round((done / total) * 100) : 0
+  const current = weeks.find((w) => w.progress < 100)?.week_number
 
-      <div className="max-w-4xl mx-auto px-6 py-12 animate-in fade-in duration-700">
-        <div className="flex items-start justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-zinc-50 mb-2">
-              Roadmap Progress
-            </h1>
-            <p className="text-zinc-400">
-              Track your weekly momentum and continue where you left off
-            </p>
-          </div>
-          <Link
-            href={`/roadmap/${roadmapId}/materials`}
-            className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-100 whitespace-nowrap"
-          >
+  return (
+    <PageShell width="max-w-5xl">
+      <Link href="/dashboard" className="fade-up inline-block text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-4">
+        ← Dashboard
+      </Link>
+
+      <PageHeader
+        title={roadmap?.description ?? "Roadmap progress"}
+        subtitle={roadmap ? <span className="capitalize">{roadmap.duration_weeks} weeks · {roadmap.level} · {roadmap.daily_hours} h/day</span> : "Track your weekly momentum"}
+        action={
+          <Link href={`/roadmap/${roadmapId}/materials`} className="btn-ghost w-full sm:w-auto">
             📚 Learning materials
           </Link>
-        </div>
+        }
+      />
 
-        {loading ? (
-          <p className="text-zinc-400">Loading weeks…</p>
-        ) : weeks.length === 0 ? (
-          <p className="text-zinc-400">No weeks found.</p>
-        ) : (
-          <div className="space-y-4">
-            {weeks.map((w) => (
-              <div
-                key={w.week_number}
-                className="glass-card p-6 relative"
-              >
-                {/* Header */}
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <h2 className="text-lg font-semibold text-zinc-50">
-                      Week {w.week_number}
-                      {w.progress === 100 && (
-                        <span className="ml-2 px-2 py-0.5 text-xs rounded bg-green-600/20 text-green-400">
-                          Completed
-                        </span>
-                      )}
-                    </h2>
-
-                    <p className="text-sm text-zinc-400 mt-0.5">
-                      🎯 {w.weekly_goal}
-                    </p>
-                  </div>
-
-                  <span className="text-sm font-semibold text-zinc-300">
-                    {w.progress}%
-                  </span>
+      {error ? (
+        <div className="glass-card p-6 text-red-400 fade-up">{error}</div>
+      ) : (
+        <>
+          <div className="glass-card fade-up p-5 mb-8" style={{ ["--i" as string]: 1 }}>
+            {loading ? (
+              <div className="skeleton h-12" />
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between mb-3">
+                  <span className="text-sm text-zinc-400">Overall progress</span>
+                  <span className="text-2xl font-bold text-white tabular-nums">{overall}%</span>
                 </div>
-
-                {/* Progress bar */}
-                <div className="w-full bg-zinc-800/50 rounded-full h-2 mt-3">
-                  <div
-                    className="bg-gradient-to-r from-blue-500 to-blue-600 h-full rounded-full transition-all duration-700"
-                    style={{ width: `${w.progress}%` }}
-                  />
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-between mt-3">
-                  <p className="text-xs text-zinc-500">
-                    {w.completed_tasks} / {w.total_tasks} tasks completed
-                  </p>
-
-                  <Link
-                    href={`/roadmap/${roadmapId}/week/${w.week_number}`}
-                    className="text-sm text-blue-400 hover:text-blue-300"
-                  >
-                    Continue →
-                  </Link>
-                </div>
-              </div>
-            ))}
+                <ProgressBar value={overall} className="h-3" />
+                <p className="text-xs text-zinc-500 mt-2">{done} of {total} tasks completed</p>
+              </>
+            )}
           </div>
-        )}
-      </div>
-    </div>
+
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-36" />)}
+            </div>
+          ) : weeks.length === 0 ? (
+            <p className="text-zinc-400">No weeks found.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {weeks.map((w, i) => {
+                const isCurrent = w.week_number === current
+                const isDone = w.progress === 100
+                return (
+                  <Link
+                    key={w.week_number}
+                    href={`/roadmap/${roadmapId}/week/${w.week_number}`}
+                    className={`glass-card lift fade-up block p-5 ${isCurrent ? "!border-blue-500/60 ring-1 ring-blue-500/30" : ""}`}
+                    style={{ ["--i" as string]: i + 2 }}
+                  >
+                    <div className="flex items-start justify-between gap-3 mb-2">
+                      <h2 className="text-lg font-semibold text-zinc-50">Week {w.week_number}</h2>
+                      {isDone ? (
+                        <span className="text-xs px-2 py-0.5 rounded bg-green-600/20 text-green-400 shrink-0">Completed</span>
+                      ) : isCurrent ? (
+                        <span className="text-xs px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 shrink-0">Continue here</span>
+                      ) : null}
+                    </div>
+                    <p className="text-sm text-zinc-400 line-clamp-2 min-h-[2.5rem]">🎯 {w.weekly_goal}</p>
+                    <div className="mt-4">
+                      <ProgressBar value={w.progress} />
+                      <div className="flex justify-between mt-2 text-xs text-zinc-500">
+                        <span>{w.completed_tasks} / {w.total_tasks} tasks</span>
+                        <span className="tabular-nums">{w.progress}%</span>
+                      </div>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </PageShell>
   )
 }

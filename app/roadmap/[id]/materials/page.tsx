@@ -4,8 +4,8 @@ import type React from "react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { Navigation } from "@/components/nav"
 import { apiFetch, apiJson, ApiError } from "@/lib/api"
+import { PageHeader, PageShell, Spinner } from "@/components/page-shell"
 
 type Material = {
   document_id: number
@@ -19,6 +19,7 @@ type Material = {
 }
 
 const MAX_MB = 10
+const ACCEPT = [".pdf", ".md", ".markdown", ".txt"]
 const ICONS: Record<Material["source_type"], string> = { pdf: "📕", md: "📝", txt: "📄", url: "🔗" }
 
 function StatusBadge({ m }: { m: Material }) {
@@ -27,9 +28,8 @@ function StatusBadge({ m }: { m: Material }) {
   if (m.status === "failed")
     return <span className="text-xs px-2 py-0.5 rounded bg-red-600/20 text-red-400">Failed</span>
   return (
-    <span className="text-xs px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 inline-flex items-center gap-1">
-      <span className="w-3 h-3 border-2 border-blue-300/30 border-t-blue-300 rounded-full animate-spin" />
-      Processing
+    <span className="text-xs px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 inline-flex items-center gap-1.5">
+      <Spinner className="w-3 h-3" /> Processing
     </span>
   )
 }
@@ -39,6 +39,7 @@ export default function MaterialsPage() {
   const [materials, setMaterials] = useState<Material[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [url, setUrl] = useState("")
   const fileInput = useRef<HTMLInputElement>(null)
@@ -72,8 +73,7 @@ export default function MaterialsPage() {
       const res = await request()
       if (!res.ok) {
         const body = await res.json().catch(() => null)
-        const detail = typeof body?.detail === "string" ? body.detail : null
-        setError(detail ?? `Upload failed (${res.status}).`)
+        setError(typeof body?.detail === "string" ? body.detail : `Upload failed (${res.status}).`)
         return false
       }
       await load()
@@ -86,10 +86,12 @@ export default function MaterialsPage() {
     }
   }
 
-  const uploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = "" // allow re-selecting the same file
+  const uploadFile = async (file: File | undefined) => {
     if (!file) return
+    if (!ACCEPT.some((ext) => file.name.toLowerCase().endsWith(ext))) {
+      setError("Upload a PDF, Markdown (.md) or text (.txt) file.")
+      return
+    }
     if (file.size > MAX_MB * 1024 * 1024) {
       setError(`Files can be at most ${MAX_MB} MB.`)
       return
@@ -99,14 +101,17 @@ export default function MaterialsPage() {
     await submit(() => apiFetch(`/roadmap/${roadmapId}/documents`, { method: "POST", body: form }))
   }
 
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    if (!busy) uploadFile(e.dataTransfer.files?.[0])
+  }
+
   const addUrl = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!url.trim()) return
     const ok = await submit(() =>
-      apiFetch(`/roadmap/${roadmapId}/documents/url`, {
-        method: "POST",
-        body: JSON.stringify({ url: url.trim() }),
-      })
+      apiFetch(`/roadmap/${roadmapId}/documents/url`, { method: "POST", body: JSON.stringify({ url: url.trim() }) })
     )
     if (ok) setUrl("")
   }
@@ -119,95 +124,105 @@ export default function MaterialsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-black pb-12">
-      <Navigation />
+    <PageShell width="max-w-4xl">
+      <Link href={`/roadmap/${roadmapId}/weeks`} className="fade-up inline-block text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-4">
+        ← Back to roadmap
+      </Link>
 
-      <div className="max-w-4xl mx-auto px-6 py-12 space-y-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-zinc-50 mb-2">Learning Materials</h1>
-            <p className="text-zinc-400">
-              Add your notes, PDFs and useful web pages. The assistant searches them
-              together with your roadmap and cites them in its answers.
-            </p>
-          </div>
-          <Link href={`/roadmap/${roadmapId}/weeks`} className="text-sm text-blue-400 hover:text-blue-300 whitespace-nowrap">
-            ← Back to roadmap
-          </Link>
+      <PageHeader
+        title="Learning materials"
+        subtitle="Add your notes, PDFs and useful web pages. The assistant searches them together with your roadmap and cites them in its answers."
+      />
+
+      <div className="fade-up glass-card p-5 sm:p-6 space-y-5 mb-8" style={{ ["--i" as string]: 1 }}>
+        {/* Drop zone (also a button for keyboard and touch) */}
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          disabled={busy}
+          className={`w-full rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200 ${
+            dragging
+              ? "border-blue-500 bg-blue-600/10 scale-[1.01]"
+              : "border-zinc-700 hover:border-zinc-500 hover:bg-zinc-800/30"
+          } disabled:opacity-60`}
+        >
+          <div className="text-3xl mb-2">{busy ? "⏳" : "📤"}</div>
+          <p className="text-zinc-200 font-medium">
+            {busy ? "Uploading…" : dragging ? "Drop to upload" : "Drag a file here, or click to choose"}
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">PDF, Markdown or text · up to {MAX_MB} MB</p>
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPT.join(",")}
+          onChange={(e) => {
+            uploadFile(e.target.files?.[0])
+            e.target.value = "" // allow re-selecting the same file
+          }}
+          className="hidden"
+        />
+
+        <div className="flex items-center gap-3 text-zinc-500 text-xs">
+          <div className="flex-1 h-px bg-zinc-800" /> OR ADD A LINK <div className="flex-1 h-px bg-zinc-800" />
         </div>
 
-        {/* Add materials */}
-        <div className="glass-card p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".pdf,.md,.markdown,.txt"
-              onChange={uploadFile}
-              className="hidden"
-            />
-            <button
-              onClick={() => fileInput.current?.click()}
-              disabled={busy}
-              className="px-4 py-2 bg-blue-600 rounded-lg text-white font-semibold disabled:bg-zinc-700"
-            >
-              {busy ? "Uploading…" : "Upload file"}
-            </button>
-            <p className="text-xs text-zinc-500">PDF, Markdown or text · up to {MAX_MB} MB</p>
-          </div>
+        <form onSubmit={addUrl} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://… (article, documentation page or PDF link)"
+            className="field flex-1"
+          />
+          <button type="submit" disabled={busy || !url.trim()} className="btn-ghost">
+            Add link
+          </button>
+        </form>
 
-          <form onSubmit={addUrl} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://… (article, documentation page or PDF link)"
-              className="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-zinc-100"
-            />
-            <button
-              type="submit"
-              disabled={busy || !url.trim()}
-              className="px-4 py-2 bg-zinc-700 hover:bg-zinc-600 rounded-lg text-white font-semibold disabled:opacity-50"
-            >
-              Add link
-            </button>
-          </form>
-
-          {error && <p className="text-sm text-red-400">{error}</p>}
-        </div>
-
-        {/* List */}
-        {loading ? (
-          <p className="text-zinc-400">Loading materials…</p>
-        ) : materials.length === 0 ? (
-          <div className="glass-card p-6 text-center text-zinc-400">
-            No materials yet. Upload your notes to get answers grounded in them.
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {materials.map((m) => (
-              <li key={m.document_id} className="glass-card p-4 flex items-start gap-4">
-                <span className="text-2xl">{ICONS[m.source_type]}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-zinc-100 font-medium truncate">{m.title}</p>
-                    <StatusBadge m={m} />
-                  </div>
-                  {m.source_url && m.source_url !== m.title && (
-                    <p className="text-xs text-zinc-500 truncate">{m.source_url}</p>
-                  )}
-                  {m.status === "failed" && m.error && (
-                    <p className="text-sm text-red-400 mt-1">{m.error}</p>
-                  )}
-                </div>
-                <button onClick={() => remove(m)} className="text-xs text-zinc-500 hover:text-red-400">
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {error && <p className="text-sm text-red-400 animate-in fade-in">{error}</p>}
       </div>
-    </div>
+
+      {loading ? (
+        <div className="space-y-3">
+          {[0, 1].map((i) => <div key={i} className="skeleton h-16" />)}
+        </div>
+      ) : materials.length === 0 ? (
+        <div className="glass-card p-8 text-center text-zinc-400 fade-up">
+          No materials yet. Upload your notes to get answers grounded in them.
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {materials.map((m, i) => (
+            <li
+              key={m.document_id}
+              className="glass-card fade-up p-4 flex items-start gap-4 transition-colors"
+              style={{ ["--i" as string]: i }}
+            >
+              <span className="text-2xl">{ICONS[m.source_type]}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-zinc-100 font-medium truncate max-w-full">{m.title}</p>
+                  <StatusBadge m={m} />
+                </div>
+                {m.source_url && m.source_url !== m.title && (
+                  <p className="text-xs text-zinc-500 truncate">{m.source_url}</p>
+                )}
+                {m.status === "failed" && m.error && <p className="text-sm text-red-400 mt-1">{m.error}</p>}
+              </div>
+              <button onClick={() => remove(m)} className="text-xs text-zinc-500 hover:text-red-400 transition-colors">
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PageShell>
   )
 }
