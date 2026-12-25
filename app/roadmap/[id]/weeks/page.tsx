@@ -41,12 +41,22 @@ export default function RoadmapWeeksPage() {
       <Navigation />
 
       <div className="max-w-4xl mx-auto px-6 py-12 animate-in fade-in duration-700">
-        <h1 className="text-3xl font-bold text-zinc-50 mb-2">
-          Roadmap Progress
-        </h1>
-        <p className="text-zinc-400 mb-8">
-          Track your weekly momentum and continue where you left off
-        </p>
+        <div className="flex items-start justify-between gap-4 mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-zinc-50 mb-2">
+              Roadmap Progress
+            </h1>
+            <p className="text-zinc-400">
+              Track your weekly momentum and continue where you left off
+            </p>
+          </div>
+          <Link
+            href={`/roadmap/${roadmapId}/materials`}
+            className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-100 whitespace-nowrap"
+          >
+            📚 Learning materials
+          </Link>
+        </div>
 
         {loading ? (
           <p className="text-zinc-400">Loading weeks…</p>

@@ -2,6 +2,7 @@
 
 import type React from "react"
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { apiJson, ApiError } from "@/lib/api"
 import { Navigation } from "@/components/nav"
 
@@ -38,9 +39,12 @@ function focusLabel(focus: AssistantResult["focus"]): string | null {
 
 // A task chunk reads "Week 1, Day 2\nWeekly goal: ...\nTask: ...";
 // show the task line rather than repeating the position from the title.
+// Material chunks are long passages: show their beginning.
 function sourceSnippet(content: string): string {
   const taskLine = content.split("\n").find((l) => l.startsWith("Task: "))
-  return taskLine ? taskLine.slice("Task: ".length) : content
+  if (taskLine) return taskLine.slice("Task: ".length)
+  const flat = content.replace(/\s+/g, " ").trim()
+  return flat.length > 140 ? `${flat.slice(0, 140)}…` : flat
 }
 
 export default function AssistantPage() {
@@ -123,8 +127,16 @@ export default function AssistantPage() {
           </h1>
           <p className="text-zinc-400 mt-2">
             Ask anything about your roadmap. It knows where you are and cites
-            the parts of your plan it used.
+            the parts of your plan and your materials it used.
           </p>
+          {selectedRoadmap && (
+            <Link
+              href={`/roadmap/${selectedRoadmap.roadmap_id}/materials`}
+              className="inline-block mt-3 text-sm text-blue-400 hover:text-blue-300"
+            >
+              📚 Add notes, PDFs or links for better answers →
+            </Link>
+          )}
         </div>
 
         {/* Context Selectors */}
