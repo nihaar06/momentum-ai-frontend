@@ -1,246 +1,140 @@
-# Momentum-AI Frontend
+# Momentum AI: frontend
 
-AI-powered learning roadmap generator and progress tracker.
+Next.js frontend for **Momentum AI**, an app that turns a learning goal into a
+week-by-week, day-by-day roadmap, tracks your progress with streaks and a
+GitHub-style activity heatmap, and answers questions with a **RAG assistant**
+grounded in your roadmap and your own learning materials, with citations.
 
-## Live Demo
+- **Live app:** https://momentum-ai-frontend.vercel.app
+- **Backend (FastAPI, RAG, evaluation):** [nihaar06/Momentum-AI](https://github.com/nihaar06/Momentum-AI)
 
-Visit the deployed application on Vercel: [https://momentum-ai-frontend.vercel.app](https://momentum-ai-frontend.vercel.app)
+---
 
-## Tech Stack
+## Features
 
-- **Framework**: [Next.js 16](https://nextjs.org) (App Router)
-- **UI Library**: [React 19](https://react.dev)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com)
-- **Component Library**: [Radix UI](https://www.radix-ui.com)
-- **Authentication**: [Supabase Auth](https://supabase.com) (Google OAuth + Magic Link)
-- **Form Handling**: [React Hook Form](https://react-hook-form.com)
-- **Icons**: [Lucide React](https://lucide.dev)
-- **Hosting**: [Vercel](https://vercel.com)
-- **Backend**: FastAPI (REST API)
+| | |
+|---|---|
+| **Sign-in** | Google OAuth or an email magic link (Supabase Auth). Every API call sends the session's access token; an expired session signs you out and returns you to login. |
+| **Dashboard** | Stats (active roadmaps, tasks completed, current and longest streak), a **GitHub-style activity heatmap** of the last year, roadmap cards with progress, and **Today's focus**: each roadmap's current day, ready to tick off. |
+| **Generate** | Describe a goal (or pick an example), set the duration, daily hours and level; progress messages show while the plan is written. |
+| **Roadmap and weeks** | Overall and weekly progress, with "Continue here" on the current week. The week view groups tasks by day, with effort and category tags, a progress bar that stays in view, and previous/next week links. |
+| **AI assistant** | A chat that knows where you are in your roadmap: no week or day pickers. Answers render Markdown, cite sources inline `[n]`, and list the cited roadmap tasks and material passages (with page or section). |
+| **Learning materials** | Drag and drop PDF, Markdown or text files (up to 10 MB) or add a link. Status updates live from Processing to Ready (or Failed, with the reason); remove a material at any time. |
+| **Feel** | Responsive from phone to wide screens, smooth fade and lift transitions, loading skeletons, optimistic updates that revert only the change that failed, keyboard focus styles, and support for reduced motion. |
 
-## Key Features
+---
 
-### Authentication
-- **Google OAuth** sign-in integration via Supabase
-- **Magic Link** email sign-in option
-- Session-based authentication with automatic redirect to dashboard
+## Tech stack
 
-### Dashboard
-- Overview of all active learning roadmaps
-- Daily task prioritization showing top 5 upcoming tasks
-- Progress tracking with completion statistics
-- Streak counter for consecutive days of task completion
-- Real-time progress percentage per roadmap (depends on backend)
+- **Next.js 16** (App Router) and **React 19**, written in TypeScript
+- **Tailwind CSS v4**, with a dark zinc theme, frosted "glass" cards and blue accents; Geist font
+- **Supabase JS** for authentication
+- A small typed API client (`lib/api.ts`) that attaches the bearer token and handles 401s
+- Hosted on **Vercel**, which builds every push and deploys `master` to production
 
-### Roadmap Generation
-- **AI-powered roadmap creation** with customizable parameters:
-  - Learning goal or topic
-  - Duration (in weeks)
-  - Daily time commitment (hours)
-  - Skill level (beginner, intermediate, advanced)
-- Automatic navigation to dashboard post-generation (backend generates tasks)
+---
 
-### Roadmap Progress Tracking
-- Weekly breakdown view of learning roadmaps
-- Weekly goals and progress visualization
-- Progress bars showing completion percentage per week
-- Week-by-week task completion status
+## Pages
 
-### Task Management
-- Week and day-level task organization
-- Individual task completion tracking
-- Task completion timestamps
+| Route | Page |
+|---|---|
+| `/` | Redirects to the dashboard or to login |
+| `/login` | Google or magic-link sign-in |
+| `/dashboard` | Stats, heatmap, roadmaps, Today's focus |
+| `/generate` | Create a roadmap |
+| `/roadmap/[id]/weeks` | Roadmap overview by week |
+| `/roadmap/[id]/week/[week]` | Tasks of one week, by day |
+| `/roadmap/[id]/materials` | Upload and manage learning materials |
+| `/assistant` | Chat with the RAG assistant |
 
-### AI Assistant
-- Context-aware question answering about roadmap content
-- Ability to ask questions about specific weeks/days of a roadmap
-- Integration with user's roadmap data (depends on backend)
+---
 
-## Pages / Screens
+## Project structure
 
-| Page | Route | Purpose |
-|------|-------|---------|
-| **Authentication Redirect** | `/` | Checks auth status and redirects to login or dashboard |
-| **Login** | `/login` | Google OAuth and Magic Link sign-in |
-| **Dashboard** | `/dashboard` | Home page with roadmap overview and daily tasks |
-| **Generate Roadmap** | `/generate` | Form to create a new AI-generated learning roadmap |
-| **Roadmap Weeks** | `/roadmap/[id]/weeks` | Weekly progress view of a specific roadmap |
-| **Week Details** | `/roadmap/[id]/week/[week]` | Detailed tasks for a specific week |
-| **AI Assistant** | `/assistant` | Ask questions about roadmap content |
+```
+app/                    pages (App Router)
+components/
+  nav.tsx               sticky navigation with a mobile menu
+  page-shell.tsx        page frame, header, progress bar, spinner
+  activity-heatmap.tsx  contribution heatmap (responsive cells, portalled tooltip)
+  markdown.tsx          safe Markdown renderer for answers (no innerHTML)
+lib/
+  api.ts                apiFetch / apiJson: base URL, bearer token, 401 handling
+  activity.ts           completions per day, streaks, heatmap grid
+  supabase.ts           Supabase client
+  types.ts              API response types
+middleware.ts           security headers (CSP allows only this app, the API and Supabase)
+```
 
-## Environment Variables
+---
 
-Create a `.env.local` file in the project root with the following variables:
+## How it talks to the backend
+
+- Every request goes through `apiFetch`. It reads the current Supabase session
+  and sends `Authorization: Bearer <access token>`. The backend verifies the
+  token and takes the user from it, so the frontend never sends a user ID.
+- A **401** response signs you out and redirects to `/login`.
+- The assistant sends only `{ roadmap_id, input_data }`. The backend infers
+  your current day, retrieves relevant tasks and material passages (hybrid
+  vector and keyword search), and returns the answer with numbered sources.
+- Uploads are `multipart/form-data`. The materials page polls every 3 seconds
+  while anything is still processing.
+
+---
+
+## Environment variables
+
+Create `.env.local` in the project root:
 
 ```env
-NEXT_PUBLIC_SUPABASE_URL=<your-supabase-project-url>
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-supabase-anon-key>
-NEXT_PUBLIC_API_URL=<backend-fastapi-url>
+NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<supabase anon key>
+NEXT_PUBLIC_API_URL=http://localhost:10000      # or https://momentum-ai-fb1g.onrender.com
 ```
 
-### Variables Explained
+These are public by design: they are bundled for the browser. Data stays
+protected by Supabase row-level security and by the backend's token checks.
+`NEXT_PUBLIC_API_URL` is also added to the Content Security Policy
+(`connect-src`), so a wrong value shows up as blocked requests in the browser
+console.
 
-- **`NEXT_PUBLIC_SUPABASE_URL`**: Your Supabase project URL (found in Supabase settings)
-- **`NEXT_PUBLIC_SUPABASE_ANON_KEY`**: Supabase anonymous API key for client-side auth
-- **`NEXT_PUBLIC_API_URL`**: Base URL of the FastAPI backend (e.g., `http://localhost:8000` for local development or the deployed backend URL)
+For Google sign-in, enable the Google provider in Supabase Auth, and add your
+site URL (e.g. `http://localhost:3000`) to the allowed redirect URLs.
 
-All `NEXT_PUBLIC_*` variables are exposed to the browser and safe for public use.
+---
 
-## Local Development Setup
+## Local development
 
-### Prerequisites
-- Node.js 18+ (recommended 20+)
-- npm or yarn
-- A Supabase account with a configured project
-- Access to the FastAPI backend (running locally or deployed)
-
-### Installation & Setup
-
-1. **Clone the repository** (if not already done):
-   ```bash
-   git clone <repository-url>
-   cd momentum-ai-frontend
-   ```
-
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-
-3. **Configure environment variables**:
-   - Copy or create a `.env.local` file in the project root
-   - Add the variables listed in the [Environment Variables](#environment-variables) section
-   - Example:
-     ```env
-     NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-     NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-     NEXT_PUBLIC_API_URL=http://localhost:8000
-     ```
-
-4. **Start the development server**:
-   ```bash
-   npm run dev
-   ```
-   
-   The application will be available at [http://localhost:3000](http://localhost:3000)
-
-5. **Open the application**:
-   - Open your browser and navigate to `http://localhost:3000`
-   - You'll be redirected to login if not authenticated
-
-### Development Commands
+Requires Node.js 20 or later and a running backend (see the backend README).
 
 ```bash
-# Run development server (with hot reload)
-npm run dev
-
-# Build for production
-npm run build
-
-# Start production server
-npm start
-
-# Run ESLint
+npm install
+npm run dev        # http://localhost:3000
 npm run lint
+npx tsc --noEmit   # type check
+npm run build      # production build
 ```
 
-## Screenshots
+The backend allows CORS from `http://localhost:3000` and the production site.
 
-### Authentication
-- Login page with Google OAuth and Magic Link options
-<img width="1914" height="900" alt="image" src="https://github.com/user-attachments/assets/13d31be4-6778-4728-8592-ea35cac33531" />
-
-
-### Dashboard
-- Roadmap list with progress indicators
-- Daily task queue
-- Streak and completion statistics
-<img width="1917" height="954" alt="image" src="https://github.com/user-attachments/assets/d69aa124-d61e-44d0-a438-53bc0ae87af2" />
-
-
-### Generate Roadmap
-- Form to create personalized learning roadmaps
-- Goal, duration, hours, and skill level inputs
-<<img width="1920" height="907" alt="image" src="https://github.com/user-attachments/assets/6a11f1f9-2e01-4bd4-8614-06699c43422b" />
-
-
-
-### Roadmap Progress
-- Weekly breakdown with goals and progress bars
-- Week-by-week task completion view
-<img width="1918" height="924" alt="image" src="https://github.com/user-attachments/assets/3c60898f-9125-4fb6-b54e-a06de2a6ee6f" />
-
-
-### AI Assistant
-- Question form with roadmap context
-- AI-generated responses about learning content
-<img width="1912" height="922" alt="image" src="https://github.com/user-attachments/assets/98635231-5e89-4ca1-b6d5-3b32cdfb868b" />
-
-
-## Notes & Limitations
-
-### Current Scope (Frontend Only)
-- This repository contains only the **frontend application**
-- Backend service (FastAPI) is required for full functionality
-- Roadmap generation, task creation, and question answering are handled by the backend
-
-### Dependencies on Backend
-The following features depend on a running FastAPI backend:
-- Roadmap generation and persistence
-- Task creation and management
-- Weekly summaries and goals
-- AI assistant responses
-- User progress analytics
-
-### Session Management
-- Authentication is handled by Supabase
-- Sessions are managed client-side via Supabase SDK
-- Users are automatically redirected to login if session expires
-
-### Styling
-- Uses Tailwind CSS with custom design tokens
-- Responsive design for mobile, tablet, and desktop
-- Dark theme with zinc and blue color palette
-
-### Browser Support
-- Modern browsers with ES2020+ support required
-- Recommended: Chrome, Firefox, Safari, Edge (latest versions)
+---
 
 ## Deployment
 
-The frontend is deployed on [Vercel](https://vercel.com) and automatically updates on push to the main branch. For custom deployment instructions, refer to [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying).
+Vercel builds every branch (preview URLs) and deploys `master` to production.
+Set the three environment variables in the Vercel project for all
+environments.
 
-## Related Repositories
+**Release order:** merge and deploy backend changes first, then the frontend
+that depends on them.
 
-- **Backend (FastAPI)**: See the backend repository for API documentation and setup instructions
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Testing
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The production app was tested end to end in the browser against written test
+briefs, covering every page at desktop and phone widths. A second round
+checked grounding with planted facts: questions answered correctly and cited
+when the material was uploaded, forgotten once it was removed, isolated per
+roadmap, with prompt injection ignored. Retrieval quality is measured by the
+backend's benchmark (`evals/` in the backend repo).
